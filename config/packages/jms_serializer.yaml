@@ -1,0 +1,7 @@
+jms_serializer:
+    metadata:
+        auto_detection: true
+        directories:
+            App:
+                namespace_prefix: "App"
+                path: "%kernel.project_dir%/src"
