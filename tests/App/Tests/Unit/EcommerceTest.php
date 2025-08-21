@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
-use App\Domain\Price;
-use App\Domain\Product;
-use App\Interface\ProductRepositoryInterface;
-use App\Service\DiscountService;
-use App\Service\ProductService;
+use App\Domain\Product\ValueObject\Price;
+use App\Domain\Product\Product;
+use App\Domain\Product\Repository\ProductRepositoryInterface;
+use App\Domain\Product\Service\DiscountService;
+use App\Application\Service\ProductApplicationService;
+use App\Application\Query\GetProductsQuery;
 use App\Controller\ProductController;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -24,10 +25,10 @@ class EcommerceTest extends TestCase
     {
         $price = new Price(10000);
 
-        $this->assertEquals(10000, $price->getOriginal());
-        $this->assertEquals(10000, $price->getFinal());
-        $this->assertNull($price->getDiscountPercentage());
-        $this->assertEquals('EUR', $price->getCurrency());
+        $this->assertEquals(10000, $price->original());
+        $this->assertEquals(10000, $price->final());
+        $this->assertNull($price->discountPercentage());
+        $this->assertEquals('EUR', $price->currency()->value());
     }
 
     // Test creating a Price object with discount - should calculate final price and percentage correctly
@@ -35,10 +36,10 @@ class EcommerceTest extends TestCase
     {
         $price = new Price(10000, 7000, 30);
 
-        $this->assertEquals(10000, $price->getOriginal());
-        $this->assertEquals(7000, $price->getFinal());
-        $this->assertEquals('30%', $price->getDiscountPercentage());
-        $this->assertEquals('EUR', $price->getCurrency());
+        $this->assertEquals(10000, $price->original());
+        $this->assertEquals(7000, $price->final());
+        $this->assertEquals(30, $price->discountPercentage());
+        $this->assertEquals('EUR', $price->currency()->value());
     }
 
     // Test Price object serialization to array format
@@ -60,33 +61,33 @@ class EcommerceTest extends TestCase
     // Test creating a Product object with all required properties
     public function testProductCreation(): void
     {
-        $product = new Product('SKU001', 'Test Product', 'boots', 10000);
+        $product = Product::create('SKU001', 'Test Product', 'boots', 10000);
 
-        $this->assertEquals('SKU001', $product->getSku());
-        $this->assertEquals('Test Product', $product->getName());
-        $this->assertEquals('boots', $product->getCategory());
-        $this->assertEquals(10000, $product->getPrice()->getOriginal());
+        $this->assertEquals('SKU001', $product->id());
+        $this->assertEquals('Test Product', $product->name());
+        $this->assertEquals('boots', $product->category());
+        $this->assertEquals(10000, $product->price()->original());
     }
 
     // Test applying discount to a product - should return new product instance with discounted price
     public function testProductApplyDiscount(): void
     {
-        $product = new Product('SKU001', 'Test Product', 'boots', 10000);
+        $product = Product::create('SKU001', 'Test Product', 'boots', 10000);
         $discountedProduct = $product->applyDiscount(30);
 
-        $this->assertEquals(10000, $discountedProduct->getPrice()->getOriginal());
-        $this->assertEquals(7000, $discountedProduct->getPrice()->getFinal());
-        $this->assertEquals('30%', $discountedProduct->getPrice()->getDiscountPercentage());
+        $this->assertEquals(10000, $discountedProduct->price()->original());
+        $this->assertEquals(7000, $discountedProduct->price()->final());
+        $this->assertEquals(30, $discountedProduct->price()->discountPercentage());
 
         // Original product should remain unchanged
-        $this->assertEquals(10000, $product->getPrice()->getFinal());
-        $this->assertNull($product->getPrice()->getDiscountPercentage());
+        $this->assertEquals(10000, $product->price()->final());
+        $this->assertNull($product->price()->discountPercentage());
     }
 
     // Test Product object serialization to array format including nested price data
     public function testProductToArray(): void
     {
-        $product = new Product('SKU001', 'Test Product', 'boots', 10000);
+        $product = Product::create('SKU001', 'Test Product', 'boots', 10000);
         $expected = [
             'sku' => 'SKU001',
             'name' => 'Test Product',
@@ -108,24 +109,24 @@ class EcommerceTest extends TestCase
     public function testDiscountServiceBootsCategory(): void
     {
         $discountService = new DiscountService();
-        $product = new Product('SKU001', 'Boots Product', 'boots', 10000);
+        $product = Product::create('SKU001', 'Boots Product', 'boots', 10000);
 
         $discountedProduct = $discountService->applyDiscounts($product);
 
-        $this->assertEquals(7000, $discountedProduct->getPrice()->getFinal());
-        $this->assertEquals('30%', $discountedProduct->getPrice()->getDiscountPercentage());
+        $this->assertEquals(7000, $discountedProduct->price()->final());
+        $this->assertEquals(30, $discountedProduct->price()->discountPercentage());
     }
 
     // Test that DiscountService applies 15% discount to special SKU '000003'
     public function testDiscountServiceSpecialSku(): void
     {
         $discountService = new DiscountService();
-        $product = new Product('000003', 'Special Product', 'sandals', 10000);
+        $product = Product::create('000003', 'Special Product', 'sandals', 10000);
 
         $discountedProduct = $discountService->applyDiscounts($product);
 
-        $this->assertEquals(8500, $discountedProduct->getPrice()->getFinal());
-        $this->assertEquals('15%', $discountedProduct->getPrice()->getDiscountPercentage());
+        $this->assertEquals(8500, $discountedProduct->price()->final());
+        $this->assertEquals(15, $discountedProduct->price()->discountPercentage());
     }
 
     // Test discount conflict resolution - when product has both category and SKU discount, higher discount wins
@@ -133,24 +134,24 @@ class EcommerceTest extends TestCase
     {
         $discountService = new DiscountService();
         // SKU 000003 in boots category - should get 30% (higher) not 15%
-        $product = new Product('000003', 'Special Boots', 'boots', 10000);
+        $product = Product::create('000003', 'Special Boots', 'boots', 10000);
 
         $discountedProduct = $discountService->applyDiscounts($product);
 
-        $this->assertEquals(7000, $discountedProduct->getPrice()->getFinal());
-        $this->assertEquals('30%', $discountedProduct->getPrice()->getDiscountPercentage());
+        $this->assertEquals(7000, $discountedProduct->price()->final());
+        $this->assertEquals(30, $discountedProduct->price()->discountPercentage());
     }
 
     // Test that DiscountService leaves product unchanged when no discount rules apply
     public function testDiscountServiceNoDiscount(): void
     {
         $discountService = new DiscountService();
-        $product = new Product('SKU001', 'Regular Product', 'sandals', 10000);
+        $product = Product::create('SKU001', 'Regular Product', 'sandals', 10000);
 
         $discountedProduct = $discountService->applyDiscounts($product);
 
-        $this->assertEquals(10000, $discountedProduct->getPrice()->getFinal());
-        $this->assertNull($discountedProduct->getPrice()->getDiscountPercentage());
+        $this->assertEquals(10000, $discountedProduct->price()->final());
+        $this->assertNull($discountedProduct->price()->discountPercentage());
     }
 
     // ProductService Tests
@@ -160,12 +161,13 @@ class EcommerceTest extends TestCase
     {
         $mockRepository = $this->createMockRepository();
         $discountService = new DiscountService();
-        $productService = new ProductService($mockRepository, $discountService);
+        $productService = new ProductApplicationService($mockRepository, $discountService);
 
-        $products = $productService->getProducts();
+        $query = new GetProductsQuery();
+        $products = $productService->getProducts($query);
 
         $this->assertCount(5, $products); // Should limit to 5
-        $this->assertEquals(7000, $products[0]->getPrice()->getFinal()); // Boots discount applied
+        $this->assertEquals(7000, $products[0]->price()->final()); // Boots discount applied
     }
 
     // Test ProductService filters by final price after discounts
@@ -173,14 +175,15 @@ class EcommerceTest extends TestCase
     {
         $mockRepository = $this->createMockRepository();
         $discountService = new DiscountService();
-        $productService = new ProductService($mockRepository, $discountService);
+        $productService = new ProductApplicationService($mockRepository, $discountService);
 
         // Filter by final price - should include products with original price 10000 but final price 7000 (boots discount)
-        $products = $productService->getProducts(null, 8000);
+        $query = new GetProductsQuery(null, 8000);
+        $products = $productService->getProducts($query);
 
         $this->assertGreaterThan(0, count($products));
         foreach ($products as $product) {
-            $this->assertLessThanOrEqual(8000, $product->getPrice()->getFinal());
+            $this->assertLessThanOrEqual(8000, $product->price()->final());
         }
     }
 
@@ -189,10 +192,10 @@ class EcommerceTest extends TestCase
     // Test ProductController returns HTTP 200 with JSON product data and full price structure
     public function testProductControllerGetProductsSuccess(): void
     {
-        $mockService = $this->createMock(ProductService::class);
+        $mockService = $this->createMock(ProductApplicationService::class);
         $mockService->method('getProducts')
             ->willReturn([
-                new Product('SKU001', 'Test Product', 'boots', 10000)
+                Product::create('SKU001', 'Test Product', 'boots', 10000)
             ]);
 
         $controller = new ProductController($mockService);
@@ -212,8 +215,8 @@ class EcommerceTest extends TestCase
     // Test ProductController returns full price structure for discounted products
     public function testProductControllerGetProductsWithDiscountedPrice(): void
     {
-        $mockService = $this->createMock(ProductService::class);
-        $discountedProduct = (new Product('SKU001', 'Test Product', 'boots', 10000))->applyDiscount(30);
+        $mockService = $this->createMock(ProductApplicationService::class);
+        $discountedProduct = (Product::create('SKU001', 'Test Product', 'boots', 10000))->applyDiscount(30);
         $mockService->method('getProducts')
             ->willReturn([$discountedProduct]);
 
@@ -237,12 +240,12 @@ class EcommerceTest extends TestCase
         $mockRepository = $this->createMock(ProductRepositoryInterface::class);
 
         $sampleProducts = [
-            new Product('SKU001', 'Boots 1', 'boots', 10000),
-            new Product('SKU002', 'Boots 2', 'boots', 8000),
-            new Product('SKU003', 'Boots 3', 'boots', 6000),
-            new Product('SKU004', 'Sandals 1', 'sandals', 7000),
-            new Product('SKU005', 'Sandals 2', 'sandals', 5000),
-            new Product('SKU006', 'Sneakers 1', 'sneakers', 9000),
+            Product::create('SKU001', 'Boots 1', 'boots', 10000),
+            Product::create('SKU002', 'Boots 2', 'boots', 8000),
+            Product::create('SKU003', 'Boots 3', 'boots', 6000),
+            Product::create('SKU004', 'Sandals 1', 'sandals', 7000),
+            Product::create('SKU005', 'Sandals 2', 'sandals', 5000),
+            Product::create('SKU006', 'Sneakers 1', 'sneakers', 9000),
         ];
 
         $mockRepository->method('findAll')->willReturn($sampleProducts);

@@ -20,12 +20,19 @@ services:
             - '../src/DependencyInjection/'
             - '../src/Entity/'
             - '../src/Kernel.php'
+            - '../src/Domain/Product/Event/'
+            - '../src/Domain/Product/ValueObject/'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
     
-    App\Repository\ProductRepository:
+    # Infrastructure services
+    App\Infrastructure\Persistence\DataLoaderInterface:
+        class: App\Infrastructure\Persistence\JsonDataLoader
+    
+    App\Infrastructure\Repository\JsonProductRepository:
         arguments:
             $jsonFilePath: '%products_json_path%'
     
-    App\Interface\ProductRepositoryInterface: '@App\Repository\ProductRepository'
+    # Domain repository interface binding
+    App\Domain\Product\Repository\ProductRepositoryInterface: '@App\Infrastructure\Repository\JsonProductRepository'

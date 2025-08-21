@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Domain\Product;
-use App\Repository\ProductRepository;
+use App\Domain\Product\Product;
+use App\Infrastructure\Repository\JsonProductRepository;
+use App\Infrastructure\Persistence\JsonDataLoader;
 use PHPUnit\Framework\TestCase;
 
 class ProductRepositoryTest extends TestCase
@@ -24,12 +25,13 @@ class ProductRepositoryTest extends TestCase
         file_put_contents($tempFile, json_encode($data));
 
         try {
-            $repository = new ProductRepository($tempFile);
+            $dataLoader = new JsonDataLoader();
+            $repository = new JsonProductRepository($dataLoader, $tempFile);
             $bootsProducts = $repository->findByCategory('boots');
 
             $this->assertCount(2, $bootsProducts);
             foreach ($bootsProducts as $product) {
-                $this->assertEquals('boots', $product->getCategory());
+                $this->assertEquals('boots', $product->category());
             }
         } finally {
             unlink($tempFile);

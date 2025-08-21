@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Service\ProductService;
+use App\Application\Query\GetProductsQuery;
+use App\Application\Service\ProductApplicationService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -13,11 +14,11 @@ use Symfony\Component\Routing\Annotation\Route;
 
 class ProductController extends AbstractController
 {
-    private ProductService $productService;
+    private ProductApplicationService $productApplicationService;
 
-    public function __construct(ProductService $productService)
+    public function __construct(ProductApplicationService $productApplicationService)
     {
-        $this->productService = $productService;
+        $this->productApplicationService = $productApplicationService;
     }
 
     #[Route('/products', name: 'products', methods: ['GET'])]
@@ -31,7 +32,8 @@ class ProductController extends AbstractController
                 $priceLessThan = $this->validatePriceLessThan($priceLessThan);
             }
 
-            $products = $this->productService->getProducts($category, $priceLessThan);
+            $query = new GetProductsQuery($category, $priceLessThan);
+            $products = $this->productApplicationService->getProducts($query);
 
             $responseData = array_map(fn($product) => $product->toArray(), $products);
 
